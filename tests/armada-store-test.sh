@@ -15,7 +15,7 @@ export PYTHONPATH="$SHARED${PYTHONPATH:+:$PYTHONPATH}"
 python3 -m compileall -q "$STORE/main.py" "$STORE/py_modules/armada_store" "$SHARED/armada_apps"
 
 # The catalog is data the backend trusts; a typo here breaks every install.
-python3 - "$STORE" <<'PY'
+DECKY_PLUGIN_DIR="$STORE" python3 - "$STORE" <<'PY'
 import json, re, sys, pathlib
 store = pathlib.Path(sys.argv[1])
 doc = json.loads((store / "catalog-v1.json").read_text())
@@ -33,11 +33,20 @@ remote_catalog.parse_catalog((store / "catalog-v1.json").read_bytes())
 ids = [a["id"] for a in apps]
 assert len(ids) == len(set(ids)), "duplicate app ids"
 assert not set(ids) & armada_store.MOVED_TO_EMULATION, set(ids) & armada_store.MOVED_TO_EMULATION
+offered = {a["id"] for a in catalog.catalog_apps(dict(doc, revision="test"))}
+assert "heroic-appimage" in offered, offered
+# /usr/bin/heroic still exists as a forwarder, so only this hides the entry.
+assert "heroic" in catalog.profile.hidden_ids
 
-# Categories: every one shown here, names only in the UI's languages.
+# Categories: every one shown here. A name in a language the UI lacks is
+# ignored, but English is required and no name may be empty.
 categories = doc["categories"]
 for category in categories:
     assert catalog.category_problem(category) is None, (category, catalog.category_problem(category))
+assert catalog.category_problem({"id": "x", "name": {"en": "X", "fr": "Y"}}) is None
+assert catalog.category_problem({"id": "x", "name": {"pt-BR": "Y"}}) == "bad name"
+assert catalog.category_problem({"id": "x", "name": {"en": "X", "pt-BR": ""}}) == "bad name"
+assert catalog.category_problem({"id": "x", "name": ""}) == "bad name"
 shown = {c["id"] for c in categories}
 assert "android" in shown, "the Android section was dropped"
 for app in apps:
@@ -82,6 +91,18 @@ for app in apps:
 for app in apps:
     if app["install"]["type"] != "system":
         assert catalog.entry_problem(app, shown) is None, (app["id"], catalog.entry_problem(app, shown))
+
+# Malformed text hides the entry; an empty summary is just no summary.
+sample = next(app for app in apps if app["install"]["type"] != "system")
+bad_text = [{"pt-BR": "Certo?"}, {"en": "Sure?", "pt-BR": ""}, {"en": 1}, ["Sure?"], True, "", {"en": ""}]
+for key in ("name", "summary", "confirmation"):
+    for text in ("Sure?", {"en": "Sure?"}, {"en": "Sure?", "pt-BR": "Certo?", "fr": "Sûr ?"}):
+        assert catalog.entry_problem({**sample, key: text}, shown) is None, (key, text)
+    for text in bad_text:
+        expected = None if (key, text) == ("summary", "") else "bad " + key
+        assert catalog.entry_problem({**sample, key: text}, shown) == expected, (key, text)
+assert catalog.entry_problem({**sample, "icon": {"url": "https://example.org/i.png"}}, shown) == "bad icon"
+assert catalog.category_problem({"id": "x", "name": "X", "icon": "../evil.svg"}) == "bad icon"
 
 assert any(a.get("desktopOnly") for a in apps), "expected at least one desktop-only entry"
 print("catalog: %d apps in %d categories, %d appimage, %d flatpak" % (
@@ -155,6 +176,14 @@ out_of_order = [
 ]
 tag, url, stamp = resolve(out_of_order, r"^rpcs3-v[0-9].*_linux_aarch64\.AppImage$")
 assert "v0.0.41" in url, "picked a stale build: " + url
+
+# The pattern names the whole file, so a sidecar like .zsync never matches.
+sidecar = [rel("v1", "2026-07-01T00:00:00Z", "App.AppImage.zsync")]
+try:
+    resolve(sidecar, r"App\.AppImage")
+    raise AssertionError("matched a sidecar file")
+except RuntimeError as error:
+    assert "No release asset matched" in str(error), error
 
 # Prereleases lose to any stable build, whatever the dates say.
 mixed = [
@@ -288,9 +317,20 @@ installers.write_desktop_entry(app, str(home / "Applications/Quiver.AppImage"))
 entry = home / ".local/share/applications/armada-quiver.desktop"
 text = entry.read_text()
 assert 'Exec="%s"' % (home / "Applications/Quiver.AppImage") in text, text
-assert "Categories=Game;" in text and "X-Armada-Store=quiver" in text, text
+assert "Categories=" not in text and "X-Armada-Store=quiver" in text, text
 installers.remove_desktop_entry("quiver")
 assert not entry.exists()
+installers.write_desktop_entry(dict(app, desktopCategory="AudioVideo"), "/x")
+assert "Categories=AudioVideo;\n" in entry.read_text(), entry.read_text()
+installers.remove_desktop_entry("quiver")
+# Desktop entries and Steam shortcuts don't follow the UI language.
+localized = dict(app, name={"en": "Quiver", "pt-BR": "Aljava"}, summary={"en": "Arrows", "pt-BR": "Flechas"},
+                 install={"type": "flatpak", "ref": "org.example.Quiver"})
+installers.write_desktop_entry(localized, str(home / "Applications/Quiver.AppImage"))
+assert "Name=Quiver\n" in entry.read_text() and "Comment=Arrows\n" in entry.read_text(), entry.read_text()
+installers.remove_desktop_entry("quiver")
+from armada_apps import catalog
+assert catalog.launch_spec(localized)["name"] == "Quiver", catalog.launch_spec(localized)
 
 # A cancelled job must not stop a committed install from getting its entry.
 cancel.set()
@@ -470,6 +510,30 @@ serve(odd)
 installers.install_component("odd-tool", pinstall, cancel, noop, noop)
 vdf = (dest.parent / "odd-tool/compatibilitytool.vdf").read_text()
 assert '"display_name" "Odd Tool "\n' in vdf, vdf
+
+# The catalog's name replaces the release's versioned one, which Steam would
+# keep showing after an update until it restarts.
+installers.install_component("named-tool", pinstall, cancel, noop, noop, "Foo Proton")
+vdf = (dest.parent / "named-tool/compatibilitytool.vdf").read_text()
+assert '"named-tool"' in vdf and '"display_name" "Foo Proton"\n' in vdf, vdf
+installers.install_component("quoted-tool", pinstall, cancel, noop, noop, 'Foo "Proton"')
+assert '"display_name" "Odd Tool "\n' in (dest.parent / "quoted-tool/compatibilitytool.vdf").read_text()
+
+# Installed tools are renamed in place, unless their manifest is not the one
+# an install wrote or the name cannot be written.
+(dest.parent / "odd-tool/compatibilitytool.vdf").write_text(
+    (dest.parent / "odd-tool/compatibilitytool.vdf").read_text() + "// edited\n")
+os.symlink(dest, dest.parent / "linked-tool")
+installers.rename_compat_tools({"foo-proton": "Foo Proton", "odd-tool": "Odd", "mac-tool": "Mac\nTool",
+                                "named-tool": "\ud800",
+                                "linked-tool": "Linked", "missing-tool": "Missing", "../x": "X"})
+vdf = (dest / "compatibilitytool.vdf").read_text()
+assert vdf == installers.COMPAT_TOOL_MANIFEST.format(name="foo-proton", display="Foo Proton", source="windows"), vdf
+assert '"Odd Tool "' in (dest.parent / "odd-tool/compatibilitytool.vdf").read_text()
+assert "Mac" not in (dest.parent / "mac-tool/compatibilitytool.vdf").read_text()
+assert '"Foo Proton"' in (dest.parent / "named-tool/compatibilitytool.vdf").read_text()
+assert not any(name.startswith(".") for name in os.listdir(dest)), os.listdir(dest)
+os.unlink(dest.parent / "linked-tool")
 
 # Refused, leaving nothing: a tool for another platform than the catalog
 # names (Steam would swap a game's depot for that platform's) or one not
@@ -693,8 +757,9 @@ for app in apps:
         assert catalog.LAUNCH_WRAPPER in options, (app["id"], options)
         assert options.count(catalog.LAUNCH_WRAPPER) == 1, (app["id"], options)
 
-heroic = catalog.launch_spec(next(a for a in apps if a["id"] == "heroic"))
-assert heroic["launchOptions"] == catalog.DEFAULT_LAUNCH_OPTIONS + " --no-sandbox", heroic
+heroic = catalog.launch_spec(next(a for a in apps if a["id"] == "heroic-appimage"))
+assert heroic["launchOptions"] == (
+    catalog.DEFAULT_LAUNCH_OPTIONS + " --no-sandbox --force-device-scale-factor=%scale%"), heroic
 flat = catalog.launch_spec({"name": "x", "install": {
     "type": "flatpak", "ref": "org.example.App", "launchOptions": "--foo"}})
 assert flat["launchOptions"] == catalog.DEFAULT_LAUNCH_OPTIONS + " run org.example.App --foo", flat
@@ -895,6 +960,10 @@ for doc in (document([entry("a")], [APPS, APPS]), document([entry("a"), entry("a
         raise AssertionError("accepted duplicates")
     except ValueError:
         pass
+# The UI gets the text as the catalog has it and picks the language itself.
+publish([entry("p", name={"en": "P", "pt-BR": "Q"}, confirmation={"en": "Sure?"})])
+p = {a["id"]: a for a in catalog.catalog_payload()["apps"]}["p"]
+assert (p["name"], p["confirmation"]) == ({"en": "P", "pt-BR": "Q"}, {"en": "Sure?"}), p
 
 # The schema version must be exactly this Store's: True and 1.0 both equal 1.
 for version in (2, True, 1.0, "1", None):
@@ -909,6 +978,11 @@ for ref in ("--all", "-y", "org", ""):
     assert catalog.entry_problem(entry("f", install={"type": "flatpak", "ref": ref})), ref
 assert catalog.entry_problem(entry("f", install={"type": "flatpak", "ref": "org.example.App"})) is None
 assert catalog.entry_problem(entry("f", conflicts=[{"type": "flatpak", "ref": "--all"}]))
+assert catalog.entry_problem(entry("f", desktopCategory="AudioVideo")) is None
+for menu in ("", 1, ["Game"], "Game;", "Game\nExec=x", "Game\n"):
+    bad = entry("f", desktopCategory=menu)
+    assert catalog.entry_problem(bad) == "bad desktopCategory", menu
+    assert catalog.entry_problem(bad, removal=True) is None, menu
 assert catalog.entry_problem(entry("f", install={"type": "deckyplugin", "releases": "https://x",
                                                  "asset": "x", "dir": "../up"}))
 # Versions compare as numbers, trailing zeros aside.
@@ -1019,6 +1093,13 @@ records.record_entry("app", dict(renamed, minStoreVersion="99"))
 publish([entry("other")])
 payload = {a["id"]: a for a in catalog.catalog_payload()["apps"]}
 assert payload["app"]["retired"], payload.get("app")
+# Records keep plain English text, which an older plugin can list.
+records.record_entry("app", dict(renamed, name={"en": "Renamed", "pt-BR": "Renomeado"}, summary={"en": "S"}))
+stored = records.load_state()["entries"]["app"]
+assert (stored["name"], stored["summary"], stored["install"]) == ("Renamed", "S", renamed["install"]), stored
+records.adopt_entry("adopted", {"id": "adopted", "name": {"en": "A", "zh-CN": "B"}, "retired": True})
+assert records.load_state()["entries"]["adopted"] == {"id": "adopted", "name": "A"}
+records.clear_entry("adopted")
 records.clear_appimage("app")
 (home / "Applications/Old.AppImage").unlink()
 records.clear_entry("app")
@@ -1496,6 +1577,7 @@ import importlib.util
 spec = importlib.util.spec_from_file_location("check_store_catalog", root / "tools/check-store-catalog.py")
 checker = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(checker)
+assert checker.main([]) == 0, "the shipped catalogs fail the catalog check"
 profiles, vocabulary_problems, vocabulary = checker.profiles()
 assert not vocabulary_problems, vocabulary_problems
 assert profiles["retroid-pocket-duo"] >= {"retroid", "SM7750", "dual-screen", "gyro"}
@@ -1512,6 +1594,35 @@ assert check(entry("typo", ["gyroscope"])) == ["app typo: unknown tag gyroscope"
 assert "together" in check(entry("both", [["gyro", "!gyro"]]))[0]
 assert check(entry("none", ["SM8250", "SM8750"])) == ["app none: devices matches no device profile"]
 assert check(entry("bad", [[]])) == ["app bad: bad devices"]
+assert check(dict(entry("ok"), name={"en": "Ok", "pt-BR": "Sim"}, confirmation={"en": "Sure?"})) == []
+def check_name(name, **extra):
+    doc = {"schemaVersion": 1, "categories": [{"id": "applications", "name": name, **extra}], "apps": []}
+    path = work / "catalog.json"
+    path.write_text(json.dumps(doc))
+    return checker.problems(path)
+assert check_name({"en": "Applications", "zh-CN": "Z"}) == []
+assert check_name({"en": "Applications", "pt-BR": "P", "fr": "A"}) == ["category applications: name has languages the UI lacks: fr"]
+# Each plugin ships its own icons, so a catalog finds them beside itself.
+assert check_name("Applications", icon="wrench.svg") == ["category applications: icon file missing: wrench.svg"]
+(work / checker.icons.FOLDER).mkdir(exist_ok=True)
+(work / checker.icons.FOLDER / "wrench.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>')
+assert check_name("Applications", icon="wrench.svg") == []
+assert check_name({"pt-BR": "P"}) == ["category applications: bad name"]
+# What Stores pass over silently is caught before publishing.
+def fmt(apps, categories=({"id": "applications", "name": "Applications"},)):
+    return checker.format_problems({"schemaVersion": 1, "categories": list(categories), "apps": apps})
+ok = entry("ok")
+assert fmt([ok]) == []
+assert fmt([dict(ok, confimation="Sure?")]) == ["app ok: unknown key confimation"]
+assert fmt([dict(ok, name={"en": "Ok", "pt_BR": "Sim"})]) == ["app ok: name has languages the UI lacks: pt_BR"]
+flat = lambda app_id, ref: dict(entry(app_id), install={"type": "flatpak", "ref": ref})
+image = dict(ok, install={"type": "appimage"})
+assert fmt([dict(image, desktopCategory="AudioVideo")]) == []
+for bad in (image, dict(image, desktopCategory="Player"), dict(image, desktopCategory=["Game"])):
+    assert [p.split(" AudioVideo")[0] for p in fmt([bad])] == ["app ok: desktopCategory must be one of"], bad
+assert fmt([dict(flat("f", "org.F"), desktopCategory="Game")]) == ["app f: desktopCategory is only for AppImages"]
+docs = [{"apps": [flat("a", "org.A"), flat("a", "org.A"), flat("b", "org.B")]}, {"apps": [flat("c", "org.A"), flat("b", "org.C")]}]
+assert checker.owned_problems(docs) == ["app c: ref org.A is also app a's", "app b: in more than one catalog"]
 print("device targeting: device-env tags, matching, fallback and catalog checks OK")
 PY
 
