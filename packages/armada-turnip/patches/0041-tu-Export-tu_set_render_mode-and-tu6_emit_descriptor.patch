@@ -15,10 +15,10 @@ Signed-off-by: Danylo Piliaiev <dpiliaiev@igalia.com>
  2 files changed, 20 insertions(+), 9 deletions(-)
 
 diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
-index 74d388e3b4f..ade739a9145 100644
+index 1368bcf6cb1..8dd0c0f2ed7 100644
 --- a/src/freedreno/vulkan/tu_cmd_buffer.cc
 +++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
-@@ -367,15 +367,9 @@ tu_emit_vsc(struct tu_cmd_buffer *cmd, struct tu_cs *cs)
+@@ -368,15 +368,9 @@ tu_emit_vsc(struct tu_cmd_buffer *cmd, struct tu_cs *cs)
     }
  }
  
@@ -36,7 +36,7 @@ index 74d388e3b4f..ade739a9145 100644
  {
     tu_cs_emit_pkt7(cs, CP_SET_MARKER, 1);
     if (CHIP >= A8XX) {
-@@ -388,6 +382,8 @@ tu_set_render_mode(struct tu_cs *cs, tu_set_render_mode args)
+@@ -389,6 +383,8 @@ tu_set_render_mode(struct tu_cs *cs, tu_set_render_mode args)
     }
  }
  
@@ -45,7 +45,7 @@ index 74d388e3b4f..ade739a9145 100644
  /* This workaround, copied from the blob, seems to ensure that the BVH node
   * cache is invalidated so that we don't read stale values when multiple BVHs
   * share the same address.
-@@ -4886,7 +4882,7 @@ tu6_emit_bindless_bases(struct tu_cmd_buffer *cmd, struct tu_cs *cs,
+@@ -5022,7 +5018,7 @@ tu6_emit_bindless_bases(struct tu_cmd_buffer *cmd, struct tu_cs *cs,
  }
  
  template <chip CHIP>
@@ -54,19 +54,19 @@ index 74d388e3b4f..ade739a9145 100644
  tu6_emit_descriptor_sets(struct tu_cmd_buffer *cmd,
                           VkPipelineBindPoint bind_point)
  {
-@@ -4930,6 +4926,7 @@ tu6_emit_descriptor_sets(struct tu_cmd_buffer *cmd,
-       }
-    }
+@@ -5076,6 +5072,7 @@ tu6_emit_descriptor_sets(struct tu_cmd_buffer *cmd,
+    if (emit_gfx_as_cs)
+       cmd->state.dirty |= TU_CMD_DIRTY_COMPUTE_DESC_SETS;
  }
 +TU_GENX(tu6_emit_descriptor_sets);
  
  /* We lazily emit the draw state for desciptor sets at draw time, so that we can
   * batch together multiple tu_CmdBindDescriptorSets() calls.  ANGLE and zink
 diff --git a/src/freedreno/vulkan/tu_cmd_buffer.h b/src/freedreno/vulkan/tu_cmd_buffer.h
-index cd37d1c11dc..581708d4452 100644
+index addc0b04bae..3f0566842ea 100644
 --- a/src/freedreno/vulkan/tu_cmd_buffer.h
 +++ b/src/freedreno/vulkan/tu_cmd_buffer.h
-@@ -877,6 +877,20 @@ tu_emit_consts(struct tu_cs *cs,
+@@ -890,6 +890,20 @@ tu_emit_consts(struct tu_cs *cs,
                 bool compute,
                 struct tu_consts_layout *layout);
  

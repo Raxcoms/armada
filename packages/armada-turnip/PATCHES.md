@@ -35,6 +35,13 @@ copies, so each tracks its own Mesa.
 - `patches/0012-tu-z-mutable-ubwc-copy-format.patch`
   source: armada
   affects: A740
+- `patches/0013-tu-mesh-shaders.patch`
+  source: https://gitlab.freedesktop.org/mesa/mesa/-/commit/fcf6304dc90a7aeec0246da3c0ae796c73c48e45
+  upstream: https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/47485
+  affects: A8xx (needs Linux 7.3 or newer and the AQE firmware; other GPUs use patch 0020)
+  notes: the merge request's 71 commits squashed into one patch, with fixes for A830: 32-byte aligned
+  visibility and per-primitive varying buffers, visibility setup that stays inside its own meshlet,
+  and per-view culling without the firmware's per-view visibility, which hangs the GPU
 - `patches/0019-tu-ir3-assume-speculatable-loads.patch`
   source: armada
   affects: all GPUs (Turnip only)
@@ -42,13 +49,14 @@ copies, so each tracks its own Mesa.
   without reverting it; `TU_DEBUG=strictspec` restores upstream behavior
 - `patches/0020-tu-emulate-mesh-shaders.patch`
   source: https://github.com/WinNative-Emu/Drivers/blob/c71f600a2977a141f21a922c9ed2e14fb09b13d3/linux/patches/0001-tu-Emulate-VK_EXT_mesh_shader-with-compute.patch
-  affects: A7xx and A8xx
-  notes: rebased onto the Mesa main pin; the mesh and task dispatches write `SP_CS_WGE_CNTL`
-  themselves, as `tu_dispatch()` does since it left the compute program state
+  affects: A7xx, and A8xx when the kernel does not report the AQE
+  notes: rebased onto patch 0013, which takes over where the GPU runs mesh shaders itself; the mesh
+  and task dispatches write `SP_CS_WGE_CNTL` themselves, as `tu_dispatch()` does since it left the
+  compute program state
 - `patches/0021-ir3-support-half-wave-subgroups.patch`
   source: https://github.com/WinNative-Emu/Drivers/blob/c71f600a2977a141f21a922c9ed2e14fb09b13d3/linux/patches/0002-tu-ir3-Support-a-required-subgroup-size-of-half-a-wa.patch
   affects: A722, A740, A750, A830 (not A650)
-  notes: offsets updated for the Mesa main pin
+  notes: rebased onto the Mesa main pin, using its `max_wg_waves` limit
 - `patches/0022-ir3-sanitize-a8xx-cube-map-directions.patch`
   source: https://github.com/WinNative-Emu/Drivers/blob/c71f600a2977a141f21a922c9ed2e14fb09b13d3/linux/patches/0003-ir3-Sanitize-cube-map-directions-on-A8XX.patch
   affects: A8xx
@@ -56,7 +64,7 @@ copies, so each tracks its own Mesa.
 - `patches/0023-tu-invalidate-a8xx-bindless-descriptors.patch`
   source: https://github.com/WinNative-Emu/Drivers/blob/c71f600a2977a141f21a922c9ed2e14fb09b13d3/linux/patches/0004-tu-Invalidate-bindless-descriptors-through-the-A8XX-.patch
   affects: A8xx
-  notes: flush hunk dropped (upstream c88b6ebd3 covers it); rebased onto the Mesa main pin
+  notes: flush hunk dropped (upstream c88b6ebd3 covers it); rebased onto patches 0013 and 0020
 - `patches/0024-tu-a8xx-reset-lrz-cntl-after-lrz-flush.patch`
   source: https://github.com/Droid-Deck/Drivers/blob/b3b8cd7880b7bfa7ac79b8e2a92bca6999088491/patches/lrz/0001-tu-a8xx-lrz-reset-cntl-after-flush.patch
   affects: A8xx
@@ -115,7 +123,7 @@ copies, so each tracks its own Mesa.
   source: https://gitlab.freedesktop.org/Danil/mesa/-/commit/5ea46f37b6a076360376931f1f501d2207f6bef9.patch
   upstream: https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/46204
   affects: A7xx and A8xx (VK_EXT_device_generated_commands, used by vkd3d-proton for ExecuteIndirect)
-  notes: rebased onto patch 0020, keeping the compute constant helper it adds
+  notes: rebased onto patches 0013 and 0020, covering the mesh stages and keeping the compute constant helper
 - `patches/0040-tu-Allow-a-compute-dispatch-in-a-render-pass.patch`
   source: https://gitlab.freedesktop.org/Danil/mesa/-/commit/0d8b3e10e302a6117e8072a6d60a916a7c50aa6c.patch
   upstream: https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/46204
@@ -129,7 +137,7 @@ copies, so each tracks its own Mesa.
   source: https://gitlab.freedesktop.org/Danil/mesa/-/commit/e5ce809a0b5acfa004120e9ba9fa7e5bbaedb8b2.patch
   upstream: https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/46204
   affects: A7xx and A8xx (VK_EXT_device_generated_commands, used by vkd3d-proton for ExecuteIndirect)
-  notes: also renames the vs_params_offset() call that patch 0020 adds
+  notes: rebased onto the Mesa main pin; also renames the vs_params_offset() call that patch 0020 adds
 - `patches/0043-tu-Add-tracepoints-for-device-generated-commands.patch`
   source: https://gitlab.freedesktop.org/Danil/mesa/-/commit/d7dbc4b3f2e517bfa638fce469c47818b370e935.patch
   upstream: https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/46204
@@ -151,9 +159,10 @@ copies, so each tracks its own Mesa.
   source: https://gitlab.freedesktop.org/Danil/mesa/-/commit/6cc33a4fa34913f187e414b862ec03b11625981a.patch
   upstream: https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/46204
   affects: A7xx and A8xx (VK_EXT_device_generated_commands, used by vkd3d-proton for ExecuteIndirect)
-  notes: adapted to tu_cmd_state.program being a pointer on the Mesa main pin
+  notes: adapted to tu_cmd_state.program being a pointer and tu_flush_for_access() taking the device
+  on the Mesa main pin
 - `patches/0048-tu-Expose-VK_EXT_device_generated_commands-on-A7XX.patch`
   source: https://gitlab.freedesktop.org/Danil/mesa/-/commit/052d70d94f577cd8ac8faefd7b18acbd59af8456.patch
   upstream: https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/46204
   affects: A7xx and A8xx (VK_EXT_device_generated_commands, used by vkd3d-proton for ExecuteIndirect)
-  notes: release notes hunk dropped
+  notes: rebased onto the Mesa main pin; release notes hunk dropped

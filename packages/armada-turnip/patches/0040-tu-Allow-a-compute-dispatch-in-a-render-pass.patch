@@ -20,10 +20,10 @@ Signed-off-by: Danylo Piliaiev <dpiliaiev@igalia.com>
  1 file changed, 17 insertions(+), 9 deletions(-)
 
 diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
-index 25d053a2577..74d388e3b4f 100644
+index 9f74f036f09..1368bcf6cb1 100644
 --- a/src/freedreno/vulkan/tu_cmd_buffer.cc
 +++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
-@@ -4913,7 +4913,7 @@ tu6_emit_descriptor_sets(struct tu_cmd_buffer *cmd,
+@@ -5052,7 +5052,7 @@ tu6_emit_descriptor_sets(struct tu_cmd_buffer *cmd,
        cs = &state_cs;
     } else {
        assert(bind_point == VK_PIPELINE_BIND_POINT_COMPUTE);
@@ -31,8 +31,8 @@ index 25d053a2577..74d388e3b4f 100644
 +      cs = cmd->state.pass ? &cmd->draw_cs : &cmd->cs;
     }
  
-    tu6_emit_bindless_bases<CHIP>(cmd, cs, descriptors_state,
-@@ -10269,7 +10269,11 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
+    tu6_emit_bindless_bases<CHIP>(
+@@ -10726,7 +10726,11 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
         (info->blocks[0] == 0 || info->blocks[1] == 0 || info->blocks[2] == 0))
        return;
  
@@ -45,7 +45,7 @@ index 25d053a2577..74d388e3b4f 100644
     struct tu_shader *shader = cmd->state.shaders[MESA_SHADER_COMPUTE];
  
     bool emit_instrlen_workaround =
-@@ -10282,7 +10286,7 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
+@@ -10739,7 +10743,7 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
      */
     if (cmd->device->dbg_renderpass_stomp_cs ||
         cmd->state.compute_program_stale) {
@@ -54,7 +54,7 @@ index 25d053a2577..74d388e3b4f 100644
        cmd->state.dirty |= TU_CMD_DIRTY_COMPUTE_DESC_SETS;
        cmd->state.compute_program_stale = false;
     }
-@@ -10312,7 +10316,10 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
+@@ -10769,7 +10773,10 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
     /* TODO: We could probably flush less if we add a compute_flush_bits
      * bitfield.
      */
@@ -66,7 +66,7 @@ index 25d053a2577..74d388e3b4f 100644
  
     /* note: no reason to have this in a separate IB */
     tu_cs_emit_state_ib(cs, tu_emit_consts<CHIP>(cmd, true));
-@@ -10326,7 +10333,8 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
+@@ -10783,7 +10790,8 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
  
     cmd->state.dirty &= ~TU_CMD_DIRTY_COMPUTE_DESC_SETS;
  
@@ -76,7 +76,7 @@ index 25d053a2577..74d388e3b4f 100644
  
     const uint16_t *local_size = shader->variant->local_size;
     const uint32_t *num_groups = info->blocks;
-@@ -10479,7 +10487,7 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
+@@ -10936,7 +10944,7 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
     }
  
     if (info->indirect) {
@@ -85,7 +85,7 @@ index 25d053a2577..74d388e3b4f 100644
                                     const_cast<char *>(shader->variant->blake3_str));
  
        if (info->unaligned) {
-@@ -10496,13 +10504,13 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
+@@ -10953,13 +10961,13 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
  
        }
  
@@ -101,7 +101,7 @@ index 25d053a2577..74d388e3b4f 100644
                            info->unaligned, local_size[0], local_size[1],
                            local_size[2], info->blocks[0], info->blocks[1],
                            info->blocks[2], const_cast<char *>(shader->variant->blake3_str));
-@@ -10524,7 +10532,7 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
+@@ -10981,7 +10989,7 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
           tu_cs_emit(cs, CP_EXEC_CS_3_NGROUPS_Z(info->blocks[2]));
        }
  

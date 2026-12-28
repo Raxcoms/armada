@@ -20,11 +20,11 @@ Signed-off-by: Danylo Piliaiev <dpiliaiev@igalia.com>
  2 files changed, 19 insertions(+)
 
 diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
-index 7c00fb16772..94c2d809f3a 100644
+index 8bfaca50841..0aed5e7c704 100644
 --- a/src/freedreno/vulkan/tu_cmd_buffer.cc
 +++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
-@@ -9598,6 +9598,22 @@ tu_indirect_draw_max_count(uint32_t stride)
-    return MAX2(max_fetch_size / stride, 1);
+@@ -9840,6 +9840,22 @@ tu6_indirect_draw_quirk(struct tu_cmd_buffer *cmd, bool can_use_legacy)
+    return false;
  }
  
 +template <chip CHIP>
@@ -47,10 +47,10 @@ index 7c00fb16772..94c2d809f3a 100644
  VKAPI_ATTR void VKAPI_CALL
  tu_CmdDrawIndirect(VkCommandBuffer commandBuffer,
 diff --git a/src/freedreno/vulkan/tu_cmd_buffer.h b/src/freedreno/vulkan/tu_cmd_buffer.h
-index 19fddb0d790..472ad6ea593 100644
+index 66480ad08be..f012824481c 100644
 --- a/src/freedreno/vulkan/tu_cmd_buffer.h
 +++ b/src/freedreno/vulkan/tu_cmd_buffer.h
-@@ -888,6 +888,9 @@ void
+@@ -901,6 +901,9 @@ void
  tu6_emit_descriptor_sets(struct tu_cmd_buffer *cmd,
                           VkPipelineBindPoint bind_point);
  

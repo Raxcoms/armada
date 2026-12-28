@@ -42,15 +42,15 @@ indirect execution sets are added by the following commits.
 Assisted-by: LLM
 Signed-off-by: Danylo Piliaiev <dpiliaiev@igalia.com>
 ---
- src/freedreno/vulkan/meson.build              |   1 +
- src/freedreno/vulkan/tu_cmd_buffer.cc         |   2 +
- src/freedreno/vulkan/tu_cmd_buffer.h          |   5 +
- .../vulkan/tu_device_generated_commands.cc    | 659 ++++++++++++++++++
+ src/freedreno/vulkan/meson.build                  |   1 +
+ src/freedreno/vulkan/tu_cmd_buffer.cc             |   2 +
+ src/freedreno/vulkan/tu_cmd_buffer.h              |   5 +
+ .../vulkan/tu_device_generated_commands.cc        | 659 ++++++++++++++++++++
  4 files changed, 667 insertions(+)
  create mode 100644 src/freedreno/vulkan/tu_device_generated_commands.cc
 
 diff --git a/src/freedreno/vulkan/meson.build b/src/freedreno/vulkan/meson.build
-index facc2a29751..5d98aaf7f12 100644
+index 8b0444a2462..dcb39ce1c50 100644
 --- a/src/freedreno/vulkan/meson.build
 +++ b/src/freedreno/vulkan/meson.build
 @@ -42,6 +42,7 @@ libtu_files = files(
@@ -62,10 +62,10 @@ index facc2a29751..5d98aaf7f12 100644
    'tu_descriptor_set.cc',
    'tu_dynamic_rendering.cc',
 diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
-index a70f8f62df0..cb84ae7c544 100644
+index 995fc807ad1..6062b8851cd 100644
 --- a/src/freedreno/vulkan/tu_cmd_buffer.cc
 +++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
-@@ -4433,6 +4433,7 @@ tu_cmd_buffer_destroy(struct vk_command_buffer *vk_cmd_buffer)
+@@ -4553,6 +4553,7 @@ tu_cmd_buffer_destroy(struct vk_command_buffer *vk_cmd_buffer)
     util_dynarray_fini(&cmd_buffer->pre_chain.fdm_bin_patchpoints);
     util_dynarray_fini(&cmd_buffer->vis_stream_patchpoints);
     util_dynarray_fini(&cmd_buffer->cb_control_points);
@@ -73,7 +73,7 @@ index a70f8f62df0..cb84ae7c544 100644
  
     util_dynarray_foreach (&cmd_buffer->vis_stream_bos, struct tu_bo *,
                            bo) {
-@@ -4532,6 +4533,7 @@ tu_reset_cmd_buffer(struct vk_command_buffer *vk_cmd_buffer,
+@@ -4652,6 +4653,7 @@ tu_reset_cmd_buffer(struct vk_command_buffer *vk_cmd_buffer,
     util_dynarray_clear(&cmd_buffer->pre_chain.fdm_bin_patchpoints);
     util_dynarray_clear(&cmd_buffer->vis_stream_patchpoints);
     util_dynarray_clear(&cmd_buffer->cb_control_points);
@@ -82,10 +82,10 @@ index a70f8f62df0..cb84ae7c544 100644
     util_dynarray_foreach (&cmd_buffer->vis_stream_bos, struct tu_bo *,
                            bo) {
 diff --git a/src/freedreno/vulkan/tu_cmd_buffer.h b/src/freedreno/vulkan/tu_cmd_buffer.h
-index 2728ad90754..8bc947795d3 100644
+index fc6434bc46f..61a7cf3cfcc 100644
 --- a/src/freedreno/vulkan/tu_cmd_buffer.h
 +++ b/src/freedreno/vulkan/tu_cmd_buffer.h
-@@ -731,6 +731,11 @@ struct tu_cmd_buffer
+@@ -743,6 +743,11 @@ struct tu_cmd_buffer
  
     struct util_dynarray cb_control_points;
  
@@ -99,7 +99,7 @@ index 2728ad90754..8bc947795d3 100644
     VkQueryPipelineStatisticFlags inherited_pipeline_statistics;
 diff --git a/src/freedreno/vulkan/tu_device_generated_commands.cc b/src/freedreno/vulkan/tu_device_generated_commands.cc
 new file mode 100644
-index 00000000000..535bc048421
+index 00000000000..be487bfd7fb
 --- /dev/null
 +++ b/src/freedreno/vulkan/tu_device_generated_commands.cc
 @@ -0,0 +1,659 @@
@@ -647,7 +647,7 @@ index 00000000000..535bc048421
 +   cmd->state.dirty |= TU_CMD_DIRTY_SHADER_CONSTS | TU_CMD_DIRTY_COMPUTE_DESC_SETS | TU_CMD_DIRTY_DRAW_STATE;
 +
 +   struct tu_cache_state *cache = cmd->state.pass ? &cmd->state.renderpass_cache : &cmd->state.cache;
-+   tu_flush_for_access<CHIP>(cache, TU_ACCESS_UCHE_WRITE,
++   tu_flush_for_access<CHIP>(cmd->device, cache, TU_ACCESS_UCHE_WRITE,
 +                             static_cast<tu_cmd_access_mask>(TU_ACCESS_UCHE_READ | TU_ACCESS_SYSMEM_READ));
 +   cache->flush_bits |= TU_CMD_FLAG_WAIT_FOR_IDLE | TU_CMD_FLAG_WAIT_FOR_ME;
 +

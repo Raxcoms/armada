@@ -30,16 +30,16 @@ standalone test no longer resets.
 ---
  src/freedreno/common/freedreno_dev_info.h |   6 +
  src/freedreno/common/freedreno_devices.py |   3 +-
- src/freedreno/vulkan/tu_cmd_buffer.cc     | 165 ++++++++++++++++++++++
+ src/freedreno/vulkan/tu_cmd_buffer.cc     | 165 ++++++++++++++++++++++++++++
  src/freedreno/vulkan/tu_pass.cc           |   2 +
  src/freedreno/vulkan/tu_pass.h            |   1 +
  5 files changed, 176 insertions(+), 1 deletion(-)
 
 diff --git a/src/freedreno/common/freedreno_dev_info.h b/src/freedreno/common/freedreno_dev_info.h
-index e13f955..0e81a53 100644
+index 01041406677..2cf23ebdfd1 100644
 --- a/src/freedreno/common/freedreno_dev_info.h
 +++ b/src/freedreno/common/freedreno_dev_info.h
-@@ -384,6 +384,12 @@ struct fd_dev_info {
+@@ -421,6 +421,12 @@ struct fd_dev_info {
         */
        bool round_robin_errata;
  
@@ -53,10 +53,10 @@ index e13f955..0e81a53 100644
         * A7XX / gen7
         */
 diff --git a/src/freedreno/common/freedreno_devices.py b/src/freedreno/common/freedreno_devices.py
-index 34b97eb..cd5d69d 100644
+index 9e878ca6ca7..75eb34ed17f 100644
 --- a/src/freedreno/common/freedreno_devices.py
 +++ b/src/freedreno/common/freedreno_devices.py
-@@ -528,7 +528,8 @@ add_gpus([
+@@ -532,7 +532,8 @@ add_gpus([
          GPUId(650),
      ], A6xxGPUInfo(
          CHIP.A6XX,
@@ -67,10 +67,10 @@ index 34b97eb..cd5d69d 100644
          num_ccu = 3,
          tile_align_w = 96,
 diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
-index c1352df..062e044 100644
+index cd2aee70d2d..35b03e79dc9 100644
 --- a/src/freedreno/vulkan/tu_cmd_buffer.cc
 +++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
-@@ -7257,6 +7257,12 @@ tu_feedback_invalidate(struct tu_cmd_buffer *cmd)
+@@ -7440,6 +7440,12 @@ tu_feedback_invalidate(struct tu_cmd_buffer *cmd)
                              TU_STAGE_BR, TU_STAGE_BR, true);
  }
  
@@ -83,7 +83,7 @@ index c1352df..062e044 100644
  template <chip CHIP>
  VKAPI_ATTR void VKAPI_CALL
  tu_CmdBeginRenderPass2(VkCommandBuffer commandBuffer,
-@@ -7278,6 +7284,9 @@ tu_CmdBeginRenderPass2(VkCommandBuffer commandBuffer,
+@@ -7461,6 +7467,9 @@ tu_CmdBeginRenderPass2(VkCommandBuffer commandBuffer,
        vk_find_struct_const(pRenderPassBegin->pNext,
                             RENDER_PASS_ATTACHMENT_BEGIN_INFO);
  
@@ -93,7 +93,7 @@ index c1352df..062e044 100644
     cmd->state.pass = pass;
     cmd->state.subpass = pass->subpasses;
     cmd->state.framebuffer = fb;
-@@ -11175,6 +11184,128 @@ tu_CmdEndRendering2EXT(VkCommandBuffer commandBuffer,
+@@ -11522,6 +11531,128 @@ tu_CmdEndRendering2EXT(VkCommandBuffer commandBuffer,
     }
  }
  
@@ -143,7 +143,7 @@ index c1352df..062e044 100644
 +
 +      if (!*cleared) {
 +         TU_CALLX(cmd->device, tu_flush_for_access)(
-+            &cmd->state.cache, TU_ACCESS_NONE,
++            cmd->device, &cmd->state.cache, TU_ACCESS_NONE,
 +            TU_ACCESS_CCU_COLOR_INCOHERENT_WRITE);
 +         cmd->state.cache.flush_bits |= TU_CMD_FLAG_WAIT_FOR_IDLE;
 +         *cleared = true;
@@ -209,7 +209,7 @@ index c1352df..062e044 100644
 +         VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
 +         VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
 +      TU_CALLX(cmd->device, tu_flush_for_access)(
-+         &cmd->state.cache,
++         cmd->device, &cmd->state.cache,
 +         vk2tu_access(VK_ACCESS_2_TRANSFER_WRITE_BIT, 0,
 +                      VK_PIPELINE_STAGE_2_CLEAR_BIT, false, false, false),
 +         (enum tu_cmd_access_mask)
@@ -222,9 +222,9 @@ index c1352df..062e044 100644
  void
  tu_barrier(struct tu_cmd_buffer *cmd,
             uint32_t dep_count,
-@@ -11388,6 +11519,40 @@ tu_barrier(struct tu_cmd_buffer *cmd,
-       TU_CALLX(cmd->device, tu_flush_for_stage)(cache, src_stage, dst_stage,
-                                                 by_region);
+@@ -11738,6 +11869,40 @@ tu_barrier(struct tu_cmd_buffer *cmd,
+       TU_CALLX(cmd->device, tu_flush_for_stage)(cmd->device, cache, src_stage,
+                                                 dst_stage, by_region);
     }
 +
 +   /* Stale UBWC flags in recycled memory can reset the system when written.
@@ -253,7 +253,7 @@ index c1352df..062e044 100644
 +
 +      if (cleared) {
 +         TU_CALLX(cmd->device, tu_flush_for_access)(
-+            &cmd->state.cache,
++            cmd->device, &cmd->state.cache,
 +            vk2tu_access(VK_ACCESS_2_TRANSFER_WRITE_BIT, 0,
 +                         VK_PIPELINE_STAGE_2_CLEAR_BIT, false, false, false),
 +            dst_flags);
@@ -264,10 +264,10 @@ index c1352df..062e044 100644
  
  VKAPI_ATTR void VKAPI_CALL
 diff --git a/src/freedreno/vulkan/tu_pass.cc b/src/freedreno/vulkan/tu_pass.cc
-index 613ccf5..9765e1b 100644
+index 847f7d93721..3a893dc76ce 100644
 --- a/src/freedreno/vulkan/tu_pass.cc
 +++ b/src/freedreno/vulkan/tu_pass.cc
-@@ -1153,6 +1153,8 @@ tu_CreateRenderPass2(VkDevice _device,
+@@ -1189,6 +1189,8 @@ tu_CreateRenderPass2(VkDevice _device,
        tu_init_renderpass_attachment(device, &pCreateInfo->pAttachments[i],
                                      att,
                                      pCreateInfo->pAttachments[i].samples);
@@ -277,10 +277,10 @@ index 613ccf5..9765e1b 100644
                           pCreateInfo->pAttachments[i].loadOp,
                           pCreateInfo->pAttachments[i].stencilLoadOp,
 diff --git a/src/freedreno/vulkan/tu_pass.h b/src/freedreno/vulkan/tu_pass.h
-index c1b9f62..0aa5e21 100644
+index dceebd5acca..6606ce994ee 100644
 --- a/src/freedreno/vulkan/tu_pass.h
 +++ b/src/freedreno/vulkan/tu_pass.h
-@@ -121,6 +121,7 @@ struct tu_render_pass_attachment
+@@ -126,6 +126,7 @@ struct tu_render_pass_attachment
     bool load;
     bool store;
     bool gmem;

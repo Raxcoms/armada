@@ -13,13 +13,18 @@ property, enabled for a7xx gen2 where it has been tested on A740:
 dEQP-VK integer dot product tests unchanged, FSR 4 output bit-identical,
 and the FSR 4 upscale 17.1 -> 14.8 ms per frame at 680 MHz.
 ---
+ src/freedreno/common/freedreno_dev_info.h | 6 ++++++
+ src/freedreno/common/freedreno_devices.py | 4 ++++
+ src/freedreno/ir3/ir3.c                   | 6 ++++++
+ 3 files changed, 16 insertions(+)
+
 diff --git a/src/freedreno/common/freedreno_dev_info.h b/src/freedreno/common/freedreno_dev_info.h
-index 4ebefde..015b3ab 100644
+index 302864a4887..ce3903181f0 100644
 --- a/src/freedreno/common/freedreno_dev_info.h
 +++ b/src/freedreno/common/freedreno_dev_info.h
-@@ -186,6 +186,12 @@ struct fd_dev_info {
-       bool has_dp2acc;
+@@ -238,6 +238,12 @@ struct fd_dev_info {
        bool has_dp4acc;
+       bool has_mad32_bf16;
  
 +      /* Whether dp2acc/dp4acc may read src1 (the first packed 8-bit vector)
 +       * and src3 (the 32-bit accumulator) from the const file, like other
@@ -31,24 +36,25 @@ index 4ebefde..015b3ab 100644
         * gen1 and gen2. We also elect to disable fast-clear on these gens
         * because for close to none gains it adds complexity and seem to work
 diff --git a/src/freedreno/common/freedreno_devices.py b/src/freedreno/common/freedreno_devices.py
-index 228ba6a..92d0aeb 100644
+index 4d2b71dfc51..f52764e52bb 100644
 --- a/src/freedreno/common/freedreno_devices.py
 +++ b/src/freedreno/common/freedreno_devices.py
-@@ -848,6 +848,9 @@ a7xx_gen2 = GPUProps(
-         has_64b_image_atomics = True,
-         has_implicit_fragface_fragcoord_ij_linear = True,
-         has_resbase = True,
+@@ -861,6 +861,10 @@ a7xx_gen2 = GPUProps(
+         has_subpass_fence = True,
+         has_mad32_bf16 = True,
+ 
 +        # Tested on A740: dEQP integer dot product tests and FSR 4 output
 +        # bit-identical with const src1/src3.
 +        has_dp4acc_const_src = True,
- 
++
          QCTDD08049535 = True,
          QCTDD08901551 = True,
+         QCTDD08517960 = True,
 diff --git a/src/freedreno/ir3/ir3.c b/src/freedreno/ir3/ir3.c
-index 46d0ab2..1c37b34 100644
+index 95a4658dbbf..67e9fa16a7e 100644
 --- a/src/freedreno/ir3/ir3.c
 +++ b/src/freedreno/ir3/ir3.c
-@@ -1828,6 +1828,12 @@ ir3_valid_flags(struct ir3_instruction *instr, unsigned n, unsigned flags)
+@@ -1884,6 +1884,12 @@ ir3_valid_flags(struct ir3_instruction *instr, unsigned n, unsigned flags)
        }
        case OPC_DP2ACC:
        case OPC_DP4ACC:
@@ -59,5 +65,5 @@ index 46d0ab2..1c37b34 100644
 +             !(flags & IR3_REG_RELATIV))
 +            valid_flags |= IR3_REG_CONST;
           break;
-       default:
-          valid_flags |= IR3_REG_CONST;
+       case OPC_MAD32_U16:
+          valid_flags = IR3_REG_CONST | IR3_REG_HI;

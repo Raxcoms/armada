@@ -22,15 +22,15 @@ No functional change.
 Assisted-by: LLM
 Signed-off-by: Danylo Piliaiev <dpiliaiev@igalia.com>
 ---
- src/freedreno/vulkan/tu_cmd_buffer.cc | 124 ++++++++++++++++++--------
- src/freedreno/vulkan/tu_cmd_buffer.h  |  22 +++++
+ src/freedreno/vulkan/tu_cmd_buffer.cc | 124 ++++++++++++++++++++++----------
+ src/freedreno/vulkan/tu_cmd_buffer.h  |  22 ++++++
  2 files changed, 108 insertions(+), 38 deletions(-)
 
 diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
-index 70c6cf78f83..25d053a2577 100644
+index 266fdd5ac9b..9f74f036f09 100644
 --- a/src/freedreno/vulkan/tu_cmd_buffer.cc
 +++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
-@@ -7878,7 +7878,7 @@ tu6_user_consts_size(const struct tu_const_state *const_state,
+@@ -8072,7 +8072,7 @@ tu6_user_consts_size(const struct tu_const_state *const_state,
     return dwords;
  }
  
@@ -39,7 +39,7 @@ index 70c6cf78f83..25d053a2577 100644
  tu6_emit_per_stage_push_consts(struct tu_cs *cs,
                                 const struct tu_const_state *const_state,
                                 const struct ir3_const_state *ir_const_state,
-@@ -7902,10 +7902,13 @@ tu6_emit_per_stage_push_consts(struct tu_cs *cs,
+@@ -8096,10 +8096,13 @@ tu6_emit_per_stage_push_consts(struct tu_cs *cs,
        tu_cs_emit(cs, 0);
        tu_cs_emit(cs, 0);
  
@@ -53,7 +53,7 @@ index 70c6cf78f83..25d053a2577 100644
  }
  
  static uint64_t
-@@ -7955,7 +7958,7 @@ tu6_emit_inline_ubo(struct tu_cs *cs,
+@@ -8149,7 +8152,7 @@ tu6_emit_inline_ubo(struct tu_cs *cs,
     }
  }
  
@@ -62,7 +62,7 @@ index 70c6cf78f83..25d053a2577 100644
  tu7_emit_inline_ubo(struct tu_cs *cs,
                      const struct tu_const_state *const_state,
                      const struct ir3_const_state *ir_const_state,
-@@ -7967,7 +7970,7 @@ tu7_emit_inline_ubo(struct tu_cs *cs,
+@@ -8161,7 +8164,7 @@ tu7_emit_inline_ubo(struct tu_cs *cs,
     unsigned offset = const_state->inline_uniforms_ubo.idx;
  
     if (offset == -1)
@@ -71,7 +71,7 @@ index 70c6cf78f83..25d053a2577 100644
  
     for (unsigned i = 0; i < const_state->num_inline_ubos; i++)
        addresses[i] = tu_inline_ubo_iova(cs, &const_state->ubos[i], descriptors);
-@@ -7985,10 +7988,12 @@ tu7_emit_inline_ubo(struct tu_cs *cs,
+@@ -8179,10 +8182,12 @@ tu7_emit_inline_ubo(struct tu_cs *cs,
     tu_cs_emit(cs, CP_LOAD_STATE6_1_EXT_SRC_ADDR(0));
     tu_cs_emit(cs, CP_LOAD_STATE6_2_EXT_SRC_ADDR_HI(0));
     int size_vec4s = DIV_ROUND_UP(const_state->num_inline_ubos * 2, 4);
@@ -85,7 +85,7 @@ index 70c6cf78f83..25d053a2577 100644
  tu_emit_inline_ubo(struct tu_cs *cs,
                     const struct tu_const_state *const_state,
                     const struct ir3_const_state *ir_const_state,
-@@ -7997,16 +8002,17 @@ tu_emit_inline_ubo(struct tu_cs *cs,
+@@ -8191,16 +8196,17 @@ tu_emit_inline_ubo(struct tu_cs *cs,
                     struct tu_descriptor_state *descriptors)
  {
     if (!const_state->num_inline_ubos)
@@ -106,7 +106,7 @@ index 70c6cf78f83..25d053a2577 100644
  tu6_emit_shared_consts(struct tu_cs *cs,
                         const struct tu_push_constant_range *shared_consts,
                         uint32_t *push_constants,
-@@ -8029,13 +8035,16 @@ tu6_emit_shared_consts(struct tu_cs *cs,
+@@ -8223,13 +8229,16 @@ tu6_emit_shared_consts(struct tu_cs *cs,
        tu_cs_emit(cs, 0);
        tu_cs_emit(cs, 0);
  
@@ -124,7 +124,7 @@ index 70c6cf78f83..25d053a2577 100644
  tu7_emit_shared_preamble_consts(
     struct tu_cs *cs,
     const struct tu_push_constant_range *shared_consts,
-@@ -8043,8 +8052,10 @@ tu7_emit_shared_preamble_consts(
+@@ -8237,8 +8246,10 @@ tu7_emit_shared_preamble_consts(
  {
     tu_cs_emit_pkt4(cs, SP_SHARED_CONSTANT_GFX_REG(CHIP, shared_consts->lo_dwords).reg,
                     shared_consts->dwords);
@@ -135,7 +135,7 @@ index 70c6cf78f83..25d053a2577 100644
  }
  
  static uint32_t
-@@ -8123,7 +8134,7 @@ tu6_emit_bindless_base_addresses(struct tu_cs *cs,
+@@ -8320,7 +8331,7 @@ tu6_emit_bindless_base_addresses(struct tu_cs *cs,
        tu_cs_emit(cs, 0);
  }
  
@@ -144,7 +144,7 @@ index 70c6cf78f83..25d053a2577 100644
  tu7_emit_bindless_base_addresses(struct tu_cs *cs,
                                   const struct tu_const_state *const_state,
                                   mesa_shader_stage type,
-@@ -8132,7 +8143,7 @@ tu7_emit_bindless_base_addresses(struct tu_cs *cs,
+@@ -8329,7 +8340,7 @@ tu7_emit_bindless_base_addresses(struct tu_cs *cs,
     uint64_t addresses[MAX_SETS] = {0};
     int ubo_offset = const_state->bindless_base_addrs_ubo.idx;
     if (ubo_offset < 0)
@@ -153,7 +153,7 @@ index 70c6cf78f83..25d053a2577 100644
  
     fill_bindless_base_addresses(const_state, descriptors, addresses);
  
-@@ -8150,10 +8161,12 @@ tu7_emit_bindless_base_addresses(struct tu_cs *cs,
+@@ -8347,10 +8358,12 @@ tu7_emit_bindless_base_addresses(struct tu_cs *cs,
              CP_LOAD_STATE6_0_NUM_UNIT(1));
     tu_cs_emit(cs, CP_LOAD_STATE6_1_EXT_SRC_ADDR(0));
     tu_cs_emit(cs, CP_LOAD_STATE6_2_EXT_SRC_ADDR_HI(0));
@@ -167,7 +167,7 @@ index 70c6cf78f83..25d053a2577 100644
  tu_emit_bindless_base_addresses(struct tu_cs *cs,
                                  const struct tu_const_state *const_state,
                                  const struct ir3_const_state *ir_const_state,
-@@ -8161,13 +8174,14 @@ tu_emit_bindless_base_addresses(struct tu_cs *cs,
+@@ -8358,13 +8371,14 @@ tu_emit_bindless_base_addresses(struct tu_cs *cs,
                                  struct tu_descriptor_state *descriptors)
  {
     if (!const_state->num_bindless_base_addresses)
@@ -184,7 +184,7 @@ index 70c6cf78f83..25d053a2577 100644
     }
  }
  
-@@ -8203,6 +8217,60 @@ tu_emit_cs_consts(struct tu_cmd_buffer *cmd, struct tu_cs *cs,
+@@ -8400,6 +8414,60 @@ tu_emit_cs_consts(struct tu_cmd_buffer *cmd, struct tu_cs *cs,
                                     MESA_SHADER_COMPUTE, descriptors);
  }
  
@@ -213,7 +213,7 @@ index 70c6cf78f83..25d053a2577 100644
 +      layout->shared = { shared_consts, data };
 +
 +   unsigned first_stage = compute ? MESA_SHADER_COMPUTE : MESA_SHADER_VERTEX;
-+   unsigned last_stage = compute ? MESA_SHADER_COMPUTE : MESA_SHADER_FRAGMENT;
++   unsigned last_stage = compute ? MESA_SHADER_COMPUTE : MESA_SHADER_MESH;
 +   for (unsigned type = first_stage; type <= last_stage; type++) {
 +      mesa_shader_stage stage = (mesa_shader_stage) type;
 +      const struct tu_const_state *const_state =
@@ -245,7 +245,7 @@ index 70c6cf78f83..25d053a2577 100644
  template <chip CHIP>
  static struct tu_draw_state
  tu_emit_consts(struct tu_cmd_buffer *cmd, bool compute)
-@@ -8220,31 +8288,11 @@ tu_emit_consts(struct tu_cmd_buffer *cmd, bool compute)
+@@ -8417,31 +8485,11 @@ tu_emit_consts(struct tu_cmd_buffer *cmd, bool compute)
     struct tu_cs cs;
     tu_cs_begin_sub_stream(&cmd->sub_cs, dwords, &cs);
  
@@ -258,7 +258,7 @@ index 70c6cf78f83..25d053a2577 100644
 -
 -      struct tu_descriptor_state *descriptors =
 -         tu_get_descriptors_state(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS);
--      for (uint32_t type = MESA_SHADER_VERTEX; type <= MESA_SHADER_FRAGMENT; type++) {
+-      for (uint32_t type = MESA_SHADER_VERTEX; type <= MESA_SHADER_MESH; type++) {
 -         const struct tu_program_descriptor_linkage *link =
 -            &cmd->state.program->link[type];
 -         tu6_emit_per_stage_push_consts(&cs, &link->tu_const_state,
@@ -283,10 +283,10 @@ index 70c6cf78f83..25d053a2577 100644
     return tu_cs_end_draw_state(&cmd->sub_cs, &cs);
  }
 diff --git a/src/freedreno/vulkan/tu_cmd_buffer.h b/src/freedreno/vulkan/tu_cmd_buffer.h
-index 4fefc716951..cd37d1c11dc 100644
+index 88b2769ef83..addc0b04bae 100644
 --- a/src/freedreno/vulkan/tu_cmd_buffer.h
 +++ b/src/freedreno/vulkan/tu_cmd_buffer.h
-@@ -855,6 +855,28 @@ template <chip CHIP>
+@@ -868,6 +868,28 @@ template <chip CHIP>
  void
  tu_emit_cache_flush(struct tu_cmd_buffer *cmd_buffer);
  
@@ -295,11 +295,11 @@ index 4fefc716951..cd37d1c11dc 100644
 +   struct {
 +      const struct tu_push_constant_range *range;
 +      uint32_t *data;
-+   } shared, per_stage[MESA_SHADER_COMPUTE + 1];
++   } shared, per_stage[MESA_SHADER_MESH + 1];
 +   /* Address dwords of the inline uniforms UBO and of the bindless base
 +    * addresses UBO, NULL if the UBO data isn't in the constants.
 +    */
-+   uint32_t *ubos[MESA_SHADER_COMPUTE + 1][2];
++   uint32_t *ubos[MESA_SHADER_MESH + 1][2];
 +};
 +
 +template <chip CHIP>
