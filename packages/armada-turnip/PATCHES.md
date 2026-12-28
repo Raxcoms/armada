@@ -166,3 +166,7 @@ copies, so each tracks its own Mesa.
   upstream: https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/46204
   affects: A7xx and A8xx (VK_EXT_device_generated_commands, used by vkd3d-proton for ExecuteIndirect)
   notes: rebased onto the Mesa main pin; release notes hunk dropped
+- `patches/0049-nir-lower_explicit_io-Keep-the-32-bit-wrap-of-shifte.patch`
+  source: armada
+  upstream: local
+  affects: all GPUs (missing Nanite geometry in Unreal Engine 5 games)
