@@ -1,0 +1,162 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Raxcoms <mpaulo968@gmail.com>
+Date: Sat, 2 Jan 2027 12:39:28 -0300
+Subject: [PATCH] Windows: Check CPU errata on every host core
+
+The LRCPC2 erratum check read the MIDRs listed in the registry, which only
+holds the cores in Wine's CPU topology. With WINE_CPU_TOPOLOGY limiting a
+game to some cores, an affected core could be left out, enabling LDAPUR
+where the same machine otherwise disables it. It also changed the disk
+cache's host features hash, so a process started without the topology,
+such as Steam's install script evaluator, and the game pruned each other's
+cache on every launch.
+
+Read the MIDRs of all host cores through the unix library, as the Linux
+frontend does from sysfs. CPUID keeps reporting the topology's cores.
+---
+ Source/Windows/Common/CPUFeatures.cpp |  9 ++++++++-
+ Source/Windows/Common/FEXUnixLib.cpp  |  9 +++++++++
+ Source/Windows/Common/FEXUnixLib.h    |  4 ++++
+ Source/Windows/UnixLib/FEXUnixLib.cpp | 26 ++++++++++++++++++++++++++
+ Source/Windows/UnixLib/FEXUnixLib.h   |  7 +++++++
+ 5 files changed, 54 insertions(+), 1 deletion(-)
+
+diff --git a/Source/Windows/Common/CPUFeatures.cpp b/Source/Windows/Common/CPUFeatures.cpp
+index 384a920..74b98d7 100644
+--- a/Source/Windows/Common/CPUFeatures.cpp
++++ b/Source/Windows/Common/CPUFeatures.cpp
+@@ -88,13 +88,20 @@ FEXCore::HostFeatures CPUFeatures::FetchHostFeatures(bool IsWine, FEXCore::HostF
+ 
+   FEXCore::HostFeatures HostFeatures = {};
+ 
++  fextl::vector<uint32_t> TopologyMIDRs;
+   for (uint32_t Idx = 0; Key; Key = OpenProcessorKey(++Idx)) {
+     // Truncate to 32-bits, top 32-bits are all reserved in MIDR
+-    HostFeatures.CPUMIDRs.push_back(static_cast<uint32_t>(ReadRegU64(Key, "CP 4000")));
++    TopologyMIDRs.push_back(static_cast<uint32_t>(ReadRegU64(Key, "CP 4000")));
+     RegCloseKey(Key);
+   }
+ 
++  // Errata must cover every host core, but the registry only lists the cores in Wine's CPU topology.
++  HostFeatures.CPUMIDRs = FEX::Windows::UnixLib::GetHostMIDRs();
++  if (HostFeatures.CPUMIDRs.empty()) {
++    HostFeatures.CPUMIDRs = TopologyMIDRs;
++  }
+   FEX::FetchHostFeatures(Features, HostFeatures, IsWine, CTR, MIDR);
++  HostFeatures.CPUMIDRs = std::move(TopologyMIDRs);
+ 
+   // Force-disable SVE until wine/windows gain support for SVE context save/restore
+   HostFeatures.ProcessFeatures.SupportsSVE128 = false;
+diff --git a/Source/Windows/Common/FEXUnixLib.cpp b/Source/Windows/Common/FEXUnixLib.cpp
+index 061431a..cfb62d9 100644
+--- a/Source/Windows/Common/FEXUnixLib.cpp
++++ b/Source/Windows/Common/FEXUnixLib.cpp
+@@ -221,4 +221,13 @@ bool SupportsTPIDRRO_CPU() {
+   return false;
+ }
+ 
++fextl::vector<uint32_t> GetHostMIDRs() {
++  FEXUnixLib_GetHostMIDRs Args {};
++  if (!Available() || Call(FEXUnixLibFunctions::GetHostMIDRs, &Args) != STATUS_SUCCESS) {
++    return {};
++  }
++
++  return {Args.MIDRs, Args.MIDRs + Args.Count};
++}
++
+ } // namespace FEX::Windows::UnixLib
+diff --git a/Source/Windows/Common/FEXUnixLib.h b/Source/Windows/Common/FEXUnixLib.h
+index 22ea6b1..3bb8767 100644
+--- a/Source/Windows/Common/FEXUnixLib.h
++++ b/Source/Windows/Common/FEXUnixLib.h
+@@ -3,6 +3,7 @@
+ #include <cstdint>
+ #include <FEXCore/Utils/AllocatorHooks.h>
+ #include <FEXCore/Utils/EnumUtils.h>
++#include <FEXCore/fextl/vector.h>
+ #include "../UnixLib/FEXUnixLib.h"
+ #include "wine/unixlib.h"
+ 
+@@ -56,4 +57,7 @@ uint32_t GetPID();
+ // Returns true if the system supports CPU Index in TPIDRRO
+ bool SupportsTPIDRRO_CPU();
+ 
++// Returns the MIDR of every host core, or nothing when unixlib is unavailable.
++fextl::vector<uint32_t> GetHostMIDRs();
++
+ } // namespace FEX::Windows::UnixLib
+diff --git a/Source/Windows/UnixLib/FEXUnixLib.cpp b/Source/Windows/UnixLib/FEXUnixLib.cpp
+index d195357..55bbb52 100644
+--- a/Source/Windows/UnixLib/FEXUnixLib.cpp
++++ b/Source/Windows/UnixLib/FEXUnixLib.cpp
+@@ -1,5 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ #include <cstdint>
++#include <cstdio>
++#include <iterator>
+ #include <type_traits>
+ #include <fcntl.h>
+ #include <string>
+@@ -192,6 +194,29 @@ static NTSTATUS FEXUnixLib_CheckSupportsTPIDRRO_CPUHandler(void* _Args) {
+   return STATUS_SUCCESS;
+ }
+ 
++static NTSTATUS FEXUnixLib_GetHostMIDRsHandler(void* _Args) {
++  auto Args = reinterpret_cast<FEXUnixLib_GetHostMIDRs*>(_Args);
++  const long Cores = sysconf(_SC_NPROCESSORS_CONF);
++  Args->Count = 0;
++
++  for (long i = 0; i < Cores && Args->Count < std::size(Args->MIDRs); ++i) {
++    const std::string Path = "/sys/devices/system/cpu/cpu" + std::to_string(i) + "/regs/identification/midr_el1";
++    FILE* File = fopen(Path.c_str(), "r");
++    if (!File) {
++      continue;
++    }
++
++    unsigned long long MIDR {};
++    if (fscanf(File, "%llx", &MIDR) == 1) {
++      // The top 32-bits of MIDR are reserved.
++      Args->MIDRs[Args->Count++] = static_cast<uint32_t>(MIDR);
++    }
++    fclose(File);
++  }
++
++  return STATUS_SUCCESS;
++}
++
+ extern "C" const unixlib_entry_t __wine_unix_call_funcs[] = {
+   FEXUnixLib_SetHardwareTSOControlHandler,
+   FEXUnixLib_SetKernelUnalignedAtomicControlHandler,
+@@ -202,6 +227,7 @@ extern "C" const unixlib_entry_t __wine_unix_call_funcs[] = {
+   FEXUnixLib_MapFileHandler,
+   FEXUnixLib_GetPIDHandler,
+   FEXUnixLib_CheckSupportsTPIDRRO_CPUHandler,
++  FEXUnixLib_GetHostMIDRsHandler,
+ };
+ 
+ static_assert(sizeof(__wine_unix_call_funcs) / sizeof(__wine_unix_call_funcs[0]) == ToUnderlying(FEXUnixLibFunctions::MAX));
+diff --git a/Source/Windows/UnixLib/FEXUnixLib.h b/Source/Windows/UnixLib/FEXUnixLib.h
+index e24502f..df6932b 100644
+--- a/Source/Windows/UnixLib/FEXUnixLib.h
++++ b/Source/Windows/UnixLib/FEXUnixLib.h
+@@ -13,6 +13,7 @@ enum class FEXUnixLibFunctions : uint32_t {
+   MapFile,
+   GetPID,
+   CheckSupportsTPIDRRO_CPU,
++  GetHostMIDRs,
+   MAX,
+ };
+ 
+@@ -71,3 +72,9 @@ struct FEXUnixLib_CheckSupportsTPIDRRO_CPU {
+   uint32_t Result;
+ };
+ static_assert(sizeof(FEXUnixLib_CheckSupportsTPIDRRO_CPU) == 4);
++
++struct FEXUnixLib_GetHostMIDRs {
++  uint32_t Count;
++  uint32_t MIDRs[256];
++};
++static_assert(sizeof(FEXUnixLib_GetHostMIDRs) == 1028);
+-- 
+2.52.0.windows.1
+

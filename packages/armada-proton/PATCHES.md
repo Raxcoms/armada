@@ -72,6 +72,8 @@ Patches apply in path order: directories by name, then files by name.
   source: armada
 - `patches/FEX/0026-LookupCache-Unmark-the-overcommit-range-before-freeing-it.patch`
   source: armada
+- `patches/FEX/0027-Windows-Check-CPU-errata-on-every-host-core.patch`
+  source: armada
 - `patches/dxvk-sarek/0001-util-Use-cdecl-calling-convention-for-__wine_dbg_output.patch`
   source: https://github.com/doitsujin/dxvk/commit/9077e5212d65277910ba06e810e46ee902fb5064
   notes: only the calling convention change; the rest does not apply to Sarek and affects only non-Windows builds
