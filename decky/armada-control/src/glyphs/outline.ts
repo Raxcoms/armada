@@ -1,5 +1,5 @@
 import { injectSteamStyle } from "../lib/steamStyles";
-import { frontViewBox } from "./DeviceDrawing";
+import { drawingColor, frontHidden, frontViewBox } from "./styles";
 
 // The configurator outline is a CSS background, so its class comes from that rule.
 function findOutlineClass() {
@@ -18,14 +18,14 @@ function findOutlineClass() {
 // An image cannot use the page's styles, so they go inside the SVG.
 function outlineImage(svg: string) {
   const image = svg
-    .replace(/viewBox="[^"]*"/, `viewBox="${frontViewBox}" color="#dfe3e6"`)
-    .replace(/<svg[^>]*>/, "$&<style>#top-edge,#pointer,.armada-label,.armada-back{display:none}</style>");
+    .replace(/viewBox="[^"]*"/, `viewBox="${frontViewBox}" color="${drawingColor}"`)
+    .replace(/<svg[^>]*>/, `$&<style>${frontHidden}, #pointer { display: none; }</style>`);
   return `data:image/svg+xml,${encodeURIComponent(image)}`;
 }
 
 export function registerOutline(svg: string) {
   const outlineClass = findOutlineClass();
-  if (!outlineClass) return () => {};
+  if (!outlineClass) throw new Error("no Steam rule for the controller outline");
   // Scoped to Steam's handheld type so external controllers keep their art.
   return injectSteamStyle("armada-device-outline",
     `.controller_steamos_handheld .${outlineClass} {

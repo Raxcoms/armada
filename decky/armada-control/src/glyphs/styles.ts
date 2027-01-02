@@ -1,10 +1,16 @@
 import interBold from "@fontsource/inter/files/inter-latin-700-normal.woff2?inline";
 
+// Steam's configurator and launch screens show the device without the top edge,
+// labels or back buttons.
+export const frontViewBox = "177 245 670 277";
+export const frontHidden = "#top-edge, .armada-label, .armada-back";
+export const drawingColor = "#dfe3e6";
+
 const highlight = "#1a9fff";
 
 export const drawingStyles = `
   @font-face { font-family: "Inter"; font-weight: 700; src: url(${interBold}); }
-  .armada-drawing { display: flex; justify-content: center; color: #dfe3e6; }
+  .armada-drawing { display: flex; justify-content: center; color: ${drawingColor}; }
   .armada-drawing svg { display: block; width: 100%; height: 100%; }
   .armada-drawing text { font-weight: 700; }
   .armada-drawing .armada-on:not(g),
@@ -15,7 +21,7 @@ export const drawingStyles = `
   .armada-drawing-launch { width: 100%; height: 30vh; }
 
   /* Only the input test shows labels and parts that are not on the front. */
-  .armada-drawing:not(.armada-drawing-test) :is(#top-edge, .armada-label, .armada-back),
+  .armada-drawing:not(.armada-drawing-test) :is(${frontHidden}),
   .armada-drawing #pointer { display: none; }
 
   .armada-drawing.MouseMoveTriggerClick #pointer,

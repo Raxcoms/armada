@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { drawingStyles } from "./styles";
+import { drawingStyles, frontViewBox } from "./styles";
 
 // Steam's controller drawing props mapped to parts of the SVG.
 const highlightParts: Record<string, string[]> = {
@@ -25,8 +25,6 @@ const highlightParts: Record<string, string[]> = {
   highlightR4Grip: ["#paddle-right"],
 };
 
-// Steam's configurator and launch screens show the device without the top edge.
-export const frontViewBox = "177 245 670 277";
 const stickTravel = 10;
 
 export type DrawingVariant = "test" | "launch";

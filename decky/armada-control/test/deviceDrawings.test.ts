@@ -4,12 +4,16 @@ import { loadModule } from "./helpers/loadModule.ts";
 
 // Stand-ins for Steam's minified components, found by the strings they contain.
 const component = (body: string) => new Function(`return function C(){return ${JSON.stringify(body)}}`)();
-const chooser = component("touchpadLeftTouchPressure highlightL4Grip eControllerType");
-const testDrawing = component("touchpadLeftTouchPressure highlightL4Grip viewBox");
-const launchDrawing = component("ThumbstickMoveAnimation highlightAButton viewBox");
+const chooser = "touchpadLeftTouchPressure highlightL4Grip eControllerType";
+const testDrawing = "touchpadLeftTouchPressure highlightL4Grip viewBox";
+const launchDrawing = "ThumbstickMoveAnimation highlightAButton viewBox";
 
 const callOriginal = Symbol("callOriginal");
 const svg = '<svg viewBox="0 0 1 1"><g id="top-edge"/></svg>';
+
+function steam(bodies = [chooser, testDrawing, launchDrawing]) {
+  return bodies.map(component);
+}
 
 function popup() {
   const styles = new Map<string, any>();
@@ -21,7 +25,7 @@ function popup() {
   return { styles, window: { document } };
 }
 
-async function register(deviceId: string) {
+async function register({ deviceId = "ayn-odin-3", exported = steam(), broken = "" } = {}) {
   const open = popup();
   const popups = [open];
   let onCreated: ((created: any) => void) | undefined;
@@ -40,7 +44,8 @@ async function register(deviceId: string) {
     onCreated?.(created);
     return created;
   };
-  const trampolines = new Map<unknown, { component: (props: any) => any }>();
+  const injected: string[] = [];
+  const warnings: any[][] = [];
   const globals = {
     window,
     document: {
@@ -49,16 +54,18 @@ async function register(deviceId: string) {
         style: { backgroundImage: "url(controller_config.svg)" },
       }] }],
     },
-    console: { warn: () => {} },
+    console: { warn: (...args: any[]) => warnings.push(args) },
     encodeURIComponent,
   };
-  const exported = [chooser, testDrawing, launchDrawing];
   const ui = {
     callOriginal,
     findModuleExport: (filter: (value: any) => boolean) => exported.find(filter),
     injectFCTrampoline: (target: any) => {
+      if (target() === broken) throw new Error("cannot hook");
+      injected.push(target());
       const trampoline = { component: target };
-      trampolines.set(target, trampoline);
+      // Like Decky, which passes children to createElement even when there are none.
+      target.render = (props: object) => trampoline.component({ ...props, children: undefined });
       return trampoline;
     },
     replacePatch: (target: any, name: string, handler: (args: any[]) => any) => {
@@ -70,11 +77,11 @@ async function register(deviceId: string) {
       return { unpatch: () => { target[name] = original; } };
     },
   };
-  const drawing = { DeviceDrawing: "DeviceDrawing", frontViewBox: "1 2 3 4" };
-  const steamStyles = loadModule("lib/steamStyles.ts", {}, globals);
+  const styles = loadModule("glyphs/styles.ts", { "@fontsource/inter/files/inter-latin-700-normal.woff2?inline": "" });
+  const drawing = { DeviceDrawing: "DeviceDrawing" };
   const outline = loadModule("glyphs/outline.ts", {
-    "../lib/steamStyles": steamStyles,
-    "./DeviceDrawing": drawing,
+    "../lib/steamStyles": loadModule("lib/steamStyles.ts", {}, globals),
+    "./styles": styles,
   }, globals);
   const unregister = loadModule("glyphs/register.tsx", {
     "@decky/ui": ui,
@@ -84,40 +91,63 @@ async function register(deviceId: string) {
     "./outline": outline,
   }, globals).registerDeviceDrawings();
   await new Promise((resolve) => setImmediate(resolve));
-  const render = (target: unknown, props: object) => trampolines.get(target)?.component(props);
-  return { trampolines, render, open, addPopup, unregister };
+  const render = (body: string, props: object = {}) => exported.find((value: any) => value() === body).render?.(props);
+  return { injected, warnings, render, open, addPopup, unregister };
 }
 
 test("hooks only the two drawing components", async () => {
-  const { trampolines } = await register("ayn-odin-3");
-  assert.deepEqual([...trampolines.keys()], [testDrawing, launchDrawing]);
+  const { injected, warnings } = await register();
+  assert.deepEqual(injected, [testDrawing, launchDrawing]);
+  assert.equal(warnings.length, 0);
 });
 
 test("replaces the input test and launch drawings", async () => {
-  const { render } = await register("ayn-odin-3");
-  assert.equal(render(testDrawing, {}).props.variant, "test");
+  const { render } = await register();
+  assert.equal(render(testDrawing).props.variant, "test");
   assert.equal(render(launchDrawing, { animationName: "TouchscreenAnimation" }).props.animation, "TouchscreenAnimation");
-  assert.equal(render(launchDrawing, { highlightAButton: true }), launchDrawing());
+  assert.equal(render(launchDrawing, { highlightAButton: true }), launchDrawing);
+});
+
+test("a plugin reload reuses the hooks", async () => {
+  const exported = steam();
+  (await register({ exported })).unregister();
+  const { injected, render } = await register({ exported });
+  assert.deepEqual(injected, []);
+  assert.equal(render(testDrawing).props.variant, "test");
+});
+
+test("a screen that cannot be hooked leaves the others working", async () => {
+  const { render, open, warnings, unregister } = await register({ broken: launchDrawing });
+  assert.equal(render(testDrawing).props.variant, "test");
+  assert.equal(open.styles.size, 1);
+  assert.equal(warnings.length, 1);
+  unregister();
+  assert.equal(render(testDrawing), testDrawing);
+});
+
+test("warns when Steam has no matching component", async () => {
+  const { warnings } = await register({ exported: steam([chooser, testDrawing]) });
+  assert.equal(warnings.length, 1);
 });
 
 test("adds the outline to open and new Steam windows", async () => {
-  const { open, addPopup } = await register("ayn-odin-3");
+  const { open, addPopup } = await register();
   const css = open.styles.get("armada-device-outline").textContent;
   assert.match(css, /\.controller_steamos_handheld \.outline/);
-  assert.match(decodeURIComponent(css), /viewBox="1 2 3 4"/);
+  assert.match(decodeURIComponent(css), /viewBox="177 245 670 277"/);
   assert.equal(addPopup().styles.size, 1);
 });
 
 test("devices without a drawing leave Steam untouched", async () => {
-  const { trampolines, open } = await register("ayn-thor");
-  assert.equal(trampolines.size, 0);
+  const { injected, open } = await register({ deviceId: "ayn-thor" });
+  assert.deepEqual(injected, []);
   assert.equal(open.styles.size, 0);
 });
 
 test("unregistering restores Steam's drawings", async () => {
-  const { render, open, addPopup, unregister } = await register("ayn-odin-3");
+  const { render, open, addPopup, unregister } = await register();
   unregister();
-  assert.equal(render(testDrawing, {}), testDrawing());
+  assert.equal(render(testDrawing), testDrawing);
   assert.equal(open.styles.size, 0);
   assert.equal(addPopup().styles.size, 0);
 });
