@@ -65,7 +65,8 @@ InputPlumber maps in `system_files/usr/share/inputplumber`:
 
 The layout settings and launch screens hide the top edge and anything marked
 `armada-label` (letters and icons) or `armada-back` (parts on the back). Keep a
-`screen` rect and a hidden `pointer` group for the launch animations.
+`screen` rect and a hidden `pointer` group for the launch animations. The file must also
+be valid XML, since the layout settings screen shows it as an image.
 
 It then replaces Steam's drawing on the layout settings, input test and game
 launch screens. Devices without a drawing keep Steam's.

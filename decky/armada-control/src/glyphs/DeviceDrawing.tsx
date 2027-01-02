@@ -26,10 +26,10 @@ const highlightParts: Record<string, string[]> = {
 };
 
 // Steam's configurator and launch screens show the device without the top edge.
-const frontViewBox = "177 245 670 277";
+export const frontViewBox = "177 245 670 277";
 const stickTravel = 10;
 
-export type DrawingVariant = "test" | "launch" | "outline";
+export type DrawingVariant = "test" | "launch";
 
 interface DeviceDrawingProps {
   svg: string;

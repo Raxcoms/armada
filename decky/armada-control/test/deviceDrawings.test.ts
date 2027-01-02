@@ -8,66 +8,116 @@ const chooser = component("touchpadLeftTouchPressure highlightL4Grip eController
 const testDrawing = component("touchpadLeftTouchPressure highlightL4Grip viewBox");
 const launchDrawing = component("ThumbstickMoveAnimation highlightAButton viewBox");
 
-async function register(deviceId: string, services = Promise.resolve()) {
-  const element = (type: any, props: any) => ({ type, props });
-  const SP_JSX = { jsx: element, jsxs: element };
-  const warnings: any[][] = [];
-  const exported = [chooser, testDrawing, launchDrawing];
-  const unregister = loadModule("glyphs/register.tsx", {
-    "@decky/ui": {
-      findModuleExport: (filter: (value: any) => boolean) => exported.find(filter),
-      beforePatch: (target: any, name: string, handler: (args: any[]) => void) => {
-        const original = target[name];
-        target[name] = (...args: any[]) => { handler(args); return original(...args); };
-        return { unpatch: () => { target[name] = original; } };
-      },
-    },
-    "../backend": { getDeviceId: async () => deviceId },
-    "./DeviceDrawing": { DeviceDrawing: "DeviceDrawing" },
-    "./devices": { deviceDrawings: { "ayn-odin-3": "<svg/>" } },
-  }, {
-    window: { SP_JSX },
-    document: { styleSheets: [] },
-    console: { warn: (...args: any[]) => warnings.push(args) },
-  }).registerDeviceDrawings(services);
-  await new Promise((resolve) => setImmediate(resolve));
-  return { SP_JSX, element, warnings, unregister };
+const callOriginal = Symbol("callOriginal");
+const svg = '<svg viewBox="0 0 1 1"><g id="top-edge"/></svg>';
+
+function popup() {
+  const styles = new Map<string, any>();
+  const document = {
+    getElementById: (id: string) => styles.get(id) ?? null,
+    createElement: () => ({ id: "", textContent: "", remove() { styles.delete(this.id); } }),
+    head: { append: (style: any) => styles.set(style.id, style) },
+  };
+  return { styles, window: { document } };
 }
 
-test("replaces Steam's drawing, not the component that picks one", async () => {
-  const { SP_JSX } = await register("ayn-odin-3");
-  assert.notEqual(SP_JSX.jsx(testDrawing, {}).type, testDrawing);
-  assert.equal(SP_JSX.jsx(chooser, {}).type, chooser);
+async function register(deviceId: string) {
+  const open = popup();
+  const popups = [open];
+  let onCreated: ((created: any) => void) | undefined;
+  const window = {
+    g_PopupManager: {
+      GetPopups: () => popups.values(),
+      AddPopupCreatedCallback: (callback: (created: any) => void) => {
+        onCreated = callback;
+        return { Unregister: () => { onCreated = undefined; } };
+      },
+    },
+  };
+  const addPopup = () => {
+    const created = popup();
+    popups.push(created);
+    onCreated?.(created);
+    return created;
+  };
+  const trampolines = new Map<unknown, { component: (props: any) => any }>();
+  const globals = {
+    window,
+    document: {
+      styleSheets: [{ cssRules: [{
+        selectorText: ".controller_steamos_handheld .outline",
+        style: { backgroundImage: "url(controller_config.svg)" },
+      }] }],
+    },
+    console: { warn: () => {} },
+    encodeURIComponent,
+  };
+  const exported = [chooser, testDrawing, launchDrawing];
+  const ui = {
+    callOriginal,
+    findModuleExport: (filter: (value: any) => boolean) => exported.find(filter),
+    injectFCTrampoline: (target: any) => {
+      const trampoline = { component: target };
+      trampolines.set(target, trampoline);
+      return trampoline;
+    },
+    replacePatch: (target: any, name: string, handler: (args: any[]) => any) => {
+      const original = target[name];
+      target[name] = (...args: any[]) => {
+        const result = handler(args);
+        return result === callOriginal ? original(...args) : result;
+      };
+      return { unpatch: () => { target[name] = original; } };
+    },
+  };
+  const drawing = { DeviceDrawing: "DeviceDrawing", frontViewBox: "1 2 3 4" };
+  const steamStyles = loadModule("lib/steamStyles.ts", {}, globals);
+  const outline = loadModule("glyphs/outline.ts", {
+    "../lib/steamStyles": steamStyles,
+    "./DeviceDrawing": drawing,
+  }, globals);
+  const unregister = loadModule("glyphs/register.tsx", {
+    "@decky/ui": ui,
+    "../backend": { getDeviceId: async () => deviceId },
+    "./DeviceDrawing": drawing,
+    "./devices": { deviceDrawings: { "ayn-odin-3": svg } },
+    "./outline": outline,
+  }, globals).registerDeviceDrawings();
+  await new Promise((resolve) => setImmediate(resolve));
+  const render = (target: unknown, props: object) => trampolines.get(target)?.component(props);
+  return { trampolines, render, open, addPopup, unregister };
+}
+
+test("hooks only the two drawing components", async () => {
+  const { trampolines } = await register("ayn-odin-3");
+  assert.deepEqual([...trampolines.keys()], [testDrawing, launchDrawing]);
 });
 
-test("a failing replacement leaves Steam's element in place", async () => {
-  const { SP_JSX, warnings } = await register("ayn-odin-3");
-  assert.equal(SP_JSX.jsx(launchDrawing, null).type, launchDrawing);
-  assert.equal(SP_JSX.jsxs(launchDrawing, null).type, launchDrawing);
-  assert.equal(warnings.length, 1);
+test("replaces the input test and launch drawings", async () => {
+  const { render } = await register("ayn-odin-3");
+  assert.equal(render(testDrawing, {}).props.variant, "test");
+  assert.equal(render(launchDrawing, { animationName: "TouchscreenAnimation" }).props.animation, "TouchscreenAnimation");
+  assert.equal(render(launchDrawing, { highlightAButton: true }), launchDrawing());
 });
 
-test("devices without a drawing leave Steam unpatched", async () => {
-  const { SP_JSX, element } = await register("ayn-thor");
-  assert.equal(SP_JSX.jsx, element);
+test("adds the outline to open and new Steam windows", async () => {
+  const { open, addPopup } = await register("ayn-odin-3");
+  const css = open.styles.get("armada-device-outline").textContent;
+  assert.match(css, /\.controller_steamos_handheld \.outline/);
+  assert.match(decodeURIComponent(css), /viewBox="1 2 3 4"/);
+  assert.equal(addPopup().styles.size, 1);
 });
 
-test("hooks the renderer Steam finishes loading", async () => {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  const { SP_JSX, element, unregister } = await register("ayn-odin-3", promise);
-  assert.equal(SP_JSX.jsx, element);
-  const renderer = (type: any, props: any) => ({ type, props });
-  SP_JSX.jsx = renderer;
-  resolve();
-  await new Promise((done) => setImmediate(done));
-  assert.notEqual(SP_JSX.jsx(testDrawing, {}).type, testDrawing);
+test("devices without a drawing leave Steam untouched", async () => {
+  const { trampolines, open } = await register("ayn-thor");
+  assert.equal(trampolines.size, 0);
+  assert.equal(open.styles.size, 0);
+});
+
+test("unregistering restores Steam's drawings", async () => {
+  const { render, open, addPopup, unregister } = await register("ayn-odin-3");
   unregister();
-  assert.equal(SP_JSX.jsx, renderer);
-});
-
-test("unregistering restores Steam's renderer", async () => {
-  const { SP_JSX, element, unregister } = await register("ayn-odin-3");
-  unregister();
-  assert.equal(SP_JSX.jsx, element);
-  assert.equal(SP_JSX.jsxs, element);
+  assert.equal(render(testDrawing, {}), testDrawing());
+  assert.equal(open.styles.size, 0);
+  assert.equal(addPopup().styles.size, 0);
 });

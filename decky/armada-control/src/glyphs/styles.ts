@@ -13,7 +13,6 @@ export const drawingStyles = `
      reaches into the divider margin below it. */
   .armada-drawing-test { flex: 1 1 0; min-height: 0; width: 100%; margin-bottom: -46px; }
   .armada-drawing-launch { width: 100%; height: 30vh; }
-  .armada-drawing-outline { width: 100%; height: 100%; }
 
   /* Only the input test shows labels and parts that are not on the front. */
   .armada-drawing:not(.armada-drawing-test) :is(#top-edge, .armada-label, .armada-back),
