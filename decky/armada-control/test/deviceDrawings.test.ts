@@ -26,6 +26,7 @@ function popup() {
 }
 
 async function register({ deviceId = "ayn-odin-3", exported = steam(), broken = "" } = {}) {
+  let stubbed = false;
   const open = popup();
   const popups = [open];
   let onCreated: ((created: any) => void) | undefined;
@@ -59,6 +60,8 @@ async function register({ deviceId = "ayn-odin-3", exported = steam(), broken = 
   };
   const ui = {
     callOriginal,
+    applyHookStubs: () => { stubbed = true; },
+    removeHookStubs: () => { stubbed = false; },
     findModuleExport: (filter: (value: any) => boolean) => exported.find(filter),
     injectFCTrampoline: (target: any) => {
       if (target() === broken) throw new Error("cannot hook");
@@ -91,8 +94,8 @@ async function register({ deviceId = "ayn-odin-3", exported = steam(), broken = 
     "./outline": outline,
   }, globals).registerDeviceDrawings();
   await new Promise((resolve) => setImmediate(resolve));
-  const render = (body: string, props: object = {}) => exported.find((value: any) => value() === body).render?.(props);
-  return { injected, warnings, render, open, addPopup, unregister };
+  const render = (body: string, props: object = {}) => exported.find((value: any) => value.toString().includes(body)).render?.(props);
+  return { injected, warnings, render, open, addPopup, unregister, isStubbed: () => stubbed };
 }
 
 test("hooks only the two drawing components", async () => {
@@ -123,6 +126,15 @@ test("a screen that cannot be hooked leaves the others working", async () => {
   assert.equal(warnings.length, 1);
   unregister();
   assert.equal(render(testDrawing), testDrawing);
+});
+
+test("a component that fails under Decky's hook stubs is never hooked", async () => {
+  const exported = steam();
+  exported[2] = new Function(`return function C(){ if (arguments.length) throw Error(); return ${JSON.stringify(launchDrawing)} }`)();
+  const { injected, warnings, isStubbed } = await register({ exported });
+  assert.deepEqual(injected, [testDrawing]);
+  assert.equal(warnings.length, 1);
+  assert.equal(isStubbed(), false);
 });
 
 test("warns when Steam has no matching component", async () => {

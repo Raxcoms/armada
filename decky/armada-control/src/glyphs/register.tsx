@@ -1,4 +1,6 @@
-import { callOriginal, findModuleExport, injectFCTrampoline, replacePatch } from "@decky/ui";
+import {
+  applyHookStubs, callOriginal, findModuleExport, injectFCTrampoline, removeHookStubs, replacePatch,
+} from "@decky/ui";
 import { getDeviceId } from "../backend";
 import { DeviceDrawing } from "./DeviceDrawing";
 import { deviceDrawings } from "./devices";
@@ -14,12 +16,28 @@ function findComponent(markers: string[]): any {
   return component;
 }
 
+// Decky does not stub useId, which Steam's drawings call.
+const extraHooks = { useId: () => "armada-drawing" };
+
+// Decky's trampoline runs the component with hooks and the JSX runtime stubbed,
+// and a throw there leaves them stubbed, which breaks all of Steam's UI. A dry
+// run under the same hook stubs keeps Steam's drawing instead.
+function hookComponent(component: any) {
+  applyHookStubs(extraHooks);
+  try {
+    component({});
+  } finally {
+    removeHookStubs();
+  }
+  return injectFCTrampoline(component, extraHooks);
+}
+
 // Only this component is hooked. Decky restores its own copy of the JSX runtime
 // whenever it draws a toast, which drops hooks placed on the runtime.
 function replaceComponent(markers: string[], render: (props: Props) => unknown) {
   const component = findComponent(markers);
   // A second trampoline on the same component breaks it, so it is kept for plugin reloads.
-  const trampoline = (component.__armadaTrampoline ??= injectFCTrampoline(component));
+  const trampoline = (component.__armadaTrampoline ??= hookComponent(component));
   const patch = replacePatch(trampoline, "component", ([props]) => render(props));
   return () => patch.unpatch();
 }
